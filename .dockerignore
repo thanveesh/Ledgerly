@@ -1,0 +1,10 @@
+database/data
+backend/outbox
+node_modules
+.env*
+!.env.example
+backend/.env*
+!backend/.env.example
+.vercel
+.tsupgrader
+public

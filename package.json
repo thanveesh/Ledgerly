@@ -1,0 +1,15 @@
+{
+  "name": "ledgerly",
+  "private": true,
+  "workspaces": [
+    "backend"
+  ],
+  "scripts": {
+    "build": "node scripts/build-vercel.js",
+    "start": "node backend/server.js",
+    "test": "npm --workspace backend test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

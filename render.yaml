@@ -1,0 +1,18 @@
+# Starter file for deploying on Render (untested). Set the secret values in the Render dashboard.
+services:
+  - type: web
+    name: ledgerly
+    runtime: node
+    buildCommand: npm ci --omit=dev
+    startCommand: node backend/server.js
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGODB_URI
+        sync: false
+      - key: MONGODB_DB
+        value: ledgerly
+      - key: MAIL_FROM
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false

@@ -1,0 +1,10 @@
+.env*
+!.env.example
+backend/.env*
+!backend/.env.example
+.vercel
+.tsupgrader/
+/public
+backend/outbox/
+database/data/*.json
+database/data/*.tmp
