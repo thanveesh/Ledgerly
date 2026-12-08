@@ -13,30 +13,20 @@ notepad backend\.env
 npm start
 ```
 
-Set MongoDB values in `backend/.env` before starting if you want MongoDB storage. The app serves the website at
-**http://localhost:3000**. To stop it, press **Ctrl+C** in the terminal.
+By default, local development uses the JSON file at `database/data/db.json`. To use Supabase locally, create a Supabase project,
+apply `database/supabase-schema.sql` in its SQL Editor, then set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in
+`backend/.env`. The app serves the website at **http://localhost:3000**. To stop it, press **Ctrl+C** in the terminal.
 
 Run the server integration checks from the project directory with `npm test`.
 
-### MongoDB Atlas setup
+### Supabase setup
 
-1. Create a MongoDB Atlas database user with `readWrite` access to your Ledgerly database.
-2. Allow your computer/server IP in Atlas **Network Access**.
-3. In `backend/.env`, set:
+1. Create a Supabase project and run `database/supabase-schema.sql` in its SQL Editor.
+2. Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in `backend/.env`. Keep the service role key server-side only; never put it in frontend code or a public-prefixed variable.
+3. Start the server with `npm start`.
 
-   ```dotenv
-   MONGODB_URI=mongodb+srv://<database-user>:<encoded-password>@<cluster-host>/?retryWrites=true&w=majority
-   MONGODB_DB=ledgerly
-   ```
-
-   Replace the placeholders with your Atlas values. URL-encode special characters in the username or password. Keep this file
-   private; `.env` is ignored by Git. **Do not paste database credentials into chat or commit them.**
-4. Start the server. If the selected MongoDB database is empty and `database/data/db.json` contains data, Ledgerly imports that data
-   once. MongoDB is then the source of truth.
-
-MongoDB mode performs record-level reads and writes and reuses a MongoDB client within each warm server process. The JSON-file
-adapter is for local development only; it is not suitable for serverless or multi-instance production deployments.
-`MONGODB_URI` is required when `NODE_ENV=production`.
+Keep `.env` private; never commit or paste credentials into chat. With no Supabase settings, local development uses the JSON file.
+Production and Vercel preview require Supabase configuration.
 
 ### Authentication behavior
 
@@ -46,30 +36,27 @@ their password. They are not needed to run the app.
 
 ## Run without the server
 
-Open `frontend/index.html` in a browser to use browser-local storage. This mode does not connect to MongoDB or sync data with the server.
+Open `frontend/index.html` in a browser to use browser-local storage. This mode does not connect to a server or sync data.
 
 ## Deploy
 
 ### Vercel
 
-Ledgerly deploys as two Vercel services in one project: the static frontend (`Ledgerly`, rooted at `frontend/`) and the Node.js
+Ledgerly deploys as two Vercel services in one project: the static frontend (`ledgerly`, rooted at `frontend/`) and the Node.js
 backend (`backend`, rooted at the repository root). `vercel.json` routes `/api/*` to the backend and all other paths to the
-frontend. The frontend calls the API through same-origin `/api/*` URLs, so no internal service binding is needed. MongoDB is
+frontend. The frontend calls the API through same-origin `/api/*` URLs, so no internal service binding is needed. Supabase is
 required in production; the local JSON fallback is rejected when `NODE_ENV=production`.
 
 1. Import the repository into Vercel with the repository root as the project root.
 2. Configure the environment variables listed below for each deployment environment. Do not upload `.env` files.
-3. Configure Atlas Network Access for the Vercel deployment's outbound connectivity. Prefer a static outbound IP or private
-   networking option supported by your plan; do not allow access from every IP.
-4. Deploy. Production cookies are marked `Secure`.
+3. Deploy. Production cookies are marked `Secure`.
 
 Set these variables in Vercel **Production**, **Preview**, and **Development** as applicable:
 
 | Variable | Required | Notes |
 |---|---|---|
-| `MONGODB_URI` | Yes | Secret connection URI. Use a least-privilege database user; never use a public-prefixed variable. |
-| `MONGODB_DB` | Yes | Database name, normally `ledgerly`. Use a separate non-production database for previews. |
-| `MONGODB_COLLECTION_PREFIX` | No | Defaults to `ledgerly_`; keep the same value for existing data. |
+| `SUPABASE_URL` | Yes | Project URL from the Supabase dashboard. |
+| `SUPABASE_SERVICE_ROLE_KEY` | Yes | Secret server-side key; never expose it to frontend code. |
 | `RESEND_API_KEY` | No | Secret; enables password-change notification email. |
 | `MAIL_FROM` | No | Verified Resend sender address when email is enabled. |
 | `ALLOWED_ORIGIN` | No | Only needed for an additional trusted browser origin; same-origin Vercel requests need no CORS setting. |
@@ -84,8 +71,8 @@ before relying on them for abuse protection at scale.
 
 ### Other Node hosts
 
-The app can also run on a Node host or in the included Dockerfile. Configure `MONGODB_URI` and `MONGODB_DB` in the host's
-environment, serve over HTTPS, and use a least-privilege MongoDB user with restricted network access.
+The app can also run on a Node host or in the included Dockerfile. Configure `SUPABASE_URL` and
+`SUPABASE_SERVICE_ROLE_KEY` in the host's environment; keep the service role key private.
 
 ## Project structure
 
@@ -93,7 +80,7 @@ environment, serve over HTTPS, and use a least-privilege MongoDB user with restr
 frontend/                                 HTML, CSS, and browser JavaScript source
 backend/                                  Node API, environment config, persistence, services, and tests
 backend/config/                           Environment loading and runtime settings
-backend/database/                         MongoDB/JSON persistence adapter
+backend/database/                         Supabase/JSON persistence adapter
 backend/routes/                           HTTP API route handling
 backend/services/                         Email delivery integration
 backend/utils/                            Shared HTTP response helpers
@@ -108,11 +95,11 @@ README.md, Dockerfile, render.yaml        project guidance, container, and Rende
 ## Security
 
 The server uses scrypt password hashing, HttpOnly + SameSite session cookies (Secure in production), login lockout, request
-rate-limits, origin checks, request-size limits, security headers, path-traversal protection, per-user data isolation, and MongoDB
+rate-limits, origin checks, request-size limits, security headers, path-traversal protection, per-user data isolation, and Supabase
 or local JSON persistence.
 
 ## Features and limits
 
 Accounts, overview dashboard (balance, Money Health score, safe-to-spend, charts), transactions with search/filter, sample payments,
 income-split plans, insights, themes, and motion. Sample payments are simulations; no real money moves. Browser-only mode stores
-data in that browser; server mode supports local JSON or MongoDB persistence.
+data in that browser; server mode supports local JSON or Supabase persistence.

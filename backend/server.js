@@ -42,9 +42,9 @@ async function handleRequest(req, res) {
   } catch (e) {
     if (res.headersSent) return res.end();
     if (e && e.status) return fail(res, e.status, e.message);
-    if (e.code === 'MONGODB_URI_REQUIRED') {
-      console.error('Ledgerly configuration error: MONGODB_URI is required for this deployment.');
-      return fail(res, 503, 'Server configuration error: MONGODB_URI is required.');
+    if (e.code === 'SUPABASE_CONFIG_REQUIRED' || e.code === 'SUPABASE_CONFIG_INCOMPLETE') {
+      console.error('Ledgerly configuration error: SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required for this deployment.');
+      return fail(res, 503, 'Server configuration error: Supabase configuration is required.');
     }
     console.error('Request failed:', e.code || e.name || 'unknown error');
     return fail(res, 500, 'Something went wrong.');
@@ -55,7 +55,7 @@ let server = null, stopping = false;
 async function start() {
   await initialize();
   server = http.createServer(handleRequest);
-  server.listen(PORT, () => console.log(`Ledgerly server running at http://localhost:${PORT}  (email notifications: ${process.env.RESEND_API_KEY ? 'Resend' : 'development outbox'}; storage: ${process.env.MONGODB_URI ? 'MongoDB' : 'JSON file'})`));
+  server.listen(PORT, () => console.log(`Ledgerly server running at http://localhost:${PORT}  (email notifications: ${process.env.RESEND_API_KEY ? 'Resend' : 'development outbox'}; storage: ${process.env.SUPABASE_URL ? 'Supabase' : 'JSON file'})`));
 }
 async function shutdown() {
   if (stopping || !server || !server.listening) return;

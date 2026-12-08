@@ -10,7 +10,8 @@ const test = require('node:test');
 
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ledgerly-vercel-'));
 process.env.NODE_ENV = 'test';
-process.env.MONGODB_URI = '';
+process.env.SUPABASE_URL = '';
+process.env.SUPABASE_SERVICE_ROLE_KEY = '';
 process.env.COOKIE_SECURE = '0';
 process.env.DATA_FILE = path.join(dataDir, 'db.json');
 const handler = require('../api');

@@ -1,99 +1,81 @@
 'use strict';
 
-const fs = require('fs'), path = require('path');
+const fs = require('node:fs');
+const path = require('node:path');
+
 const FILE = process.env.DATA_FILE || path.join(__dirname, '..', '..', 'database', 'data', 'db.json');
-const NAMES = ['users', 'docs', 'sessions'];
-const empty = () => Object.fromEntries(NAMES.map(name => [name, {}]));
+const empty = () => ({ users: {}, docs: {}, sessions: {} });
 const db = empty();
-const collectionPrefix = process.env.MONGODB_COLLECTION_PREFIX || 'ledgerly_';
-let hasLocalData = false, client = null, mongoDb = null, initPromise = null;
+let supabase = null, initPromise = null;
 let writes = Promise.resolve();
 
 try {
   const saved = JSON.parse(fs.readFileSync(FILE, 'utf8'));
-  for (const name of NAMES) {
-    if (saved[name] && typeof saved[name] === 'object' && !Array.isArray(saved[name])) {
-      db[name] = saved[name];
-      if (Object.keys(saved[name]).length) hasLocalData = true;
-    }
+  for (const name of Object.keys(db)) {
+    if (saved[name] && typeof saved[name] === 'object' && !Array.isArray(saved[name])) db[name] = saved[name];
   }
-} catch (e) {
-  if (e.code !== 'ENOENT') throw new Error('Could not read the local data file. Check its JSON format and DATA_FILE.');
+} catch (error) {
+  if (error.code !== 'ENOENT') throw new Error('Could not read the local data file. Check its JSON format and DATA_FILE.');
 }
-
-const localDb = JSON.parse(JSON.stringify(db));
-const collection = name => mongoDb.collection(collectionPrefix + name);
 
 function persistLocal() {
   fs.mkdirSync(path.dirname(FILE), { recursive: true });
-  const tmp = FILE + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(db));
-  fs.renameSync(tmp, FILE);
+  const temporary = FILE + '.tmp';
+  fs.writeFileSync(temporary, JSON.stringify(db));
+  fs.renameSync(temporary, FILE);
 }
 
 function flush() {
   const next = writes.then(() => {
-    if (!mongoDb) persistLocal();
+    if (!supabase) persistLocal();
   });
   writes = next.catch(() => {});
   return next;
 }
 
-async function writeLocalRecordsToMongo() {
-  for (const name of NAMES) {
-    const records = Object.entries(localDb[name]);
-    if (records.length) {
-      await collection(name).bulkWrite(records.map(([key, value]) => ({
-        replaceOne: { filter: { _id: key }, replacement: { _id: key, value }, upsert: true }
-      })), { ordered: false });
-    }
+async function execute(query, operation) {
+  const { data, error } = await query;
+  if (error) {
+    const failure = new Error(`Supabase ${operation} failed.`);
+    if (error.code) failure.code = error.code;
+    throw failure;
   }
+  return data;
 }
 
-async function connectMongo(uri) {
-  let MongoClient;
-  try { ({ MongoClient } = require('mongodb')); }
-  catch (e) { throw new Error('MongoDB is configured but its driver is missing. Run npm install in the server folder.'); }
-
-  client = new MongoClient(uri, { maxPoolSize: 5 });
-  try {
-    await client.connect();
-    mongoDb = client.db(process.env.MONGODB_DB || undefined);
-    await collection('users').createIndex({ 'value.username': 1 }, { unique: true, name: 'ledgerly_username_unique' });
-    await collection('users').createIndex({ 'value.email': 1 }, { unique: true, name: 'ledgerly_email_unique' });
-    await collection('sessions').createIndex({ 'value.uid': 1 }, { name: 'ledgerly_session_user' });
-
-    const existing = await Promise.all(NAMES.map(name => collection(name).findOne({}, { projection: { _id: 1 } })));
-    if (!existing.some(Boolean) && hasLocalData) {
-      await writeLocalRecordsToMongo();
-      console.log('Imported existing local Ledgerly data into MongoDB.');
-    }
-    await collection('resets').deleteMany({});
-    await collection('tokens').deleteMany({});
-  } catch (e) {
-    if (client) await client.close().catch(() => {});
-    client = null;
-    mongoDb = null;
-    throw e;
-  }
+async function connectSupabase(url, serviceRoleKey) {
+  const { createClient } = require('@supabase/supabase-js');
+  const client = createClient(url, serviceRoleKey, {
+    auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false }
+  });
+  await execute(client.from('ledgerly_users').select('id').limit(1), 'schema check');
+  supabase = client;
 }
 
 async function init() {
-  const uri = process.env.MONGODB_URI;
-  if (!uri) {
+  const url = process.env.SUPABASE_URL;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url && !serviceRoleKey) {
     const deployed = process.env.VERCEL_ENV && process.env.VERCEL_ENV !== 'development';
     if (process.env.NODE_ENV === 'production' || deployed) {
-      const error = new Error('MONGODB_URI is required in production and Vercel preview deployments.');
-      error.code = 'MONGODB_URI_REQUIRED';
+      const error = new Error('SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required in production and Vercel preview deployments.');
+      error.code = 'SUPABASE_CONFIG_REQUIRED';
       throw error;
     }
     return;
   }
+  if (!url || !serviceRoleKey) {
+    const error = new Error('Both SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be configured.');
+    error.code = 'SUPABASE_CONFIG_INCOMPLETE';
+    throw error;
+  }
   if (!initPromise) {
-    initPromise = connectMongo(uri).catch(e => {
+    initPromise = connectSupabase(url, serviceRoleKey).catch(error => {
       initPromise = null;
-      if (e.code === 'MODULE_NOT_FOUND') throw e;
-      throw new Error('Could not connect to or initialize MongoDB. Verify MONGODB_URI, MONGODB_DB, network access, and credentials.');
+      if (error.code === 'MODULE_NOT_FOUND') throw error;
+      const failure = new Error('Could not connect to or initialize Supabase. Verify its URL, schema, network access, and service role key.');
+      if (error.code) failure.code = error.code;
+      throw failure;
     });
   }
   return initPromise;
@@ -101,27 +83,37 @@ async function init() {
 
 async function findUser(identifier) {
   const value = String(identifier || '').trim().toLowerCase();
-  if (mongoDb) {
-    const row = await collection('users').findOne({
-      $or: [{ 'value.username': value }, { 'value.email': value }]
-    }, { projection: { value: 1 } });
-    return row ? row.value : null;
+  if (supabase) {
+    const byUsername = await execute(
+      supabase.from('ledgerly_users').select('data').eq('username', value).maybeSingle(),
+      'user lookup'
+    );
+    if (byUsername) return byUsername.data;
+    const byEmail = await execute(
+      supabase.from('ledgerly_users').select('data').eq('email', value).maybeSingle(),
+      'user lookup'
+    );
+    return byEmail ? byEmail.data : null;
   }
   return Object.values(db.users).find(user => user.username === value || user.email === value) || null;
 }
 
 async function getUser(id) {
-  if (mongoDb) {
-    const row = await collection('users').findOne({ _id: id }, { projection: { value: 1 } });
-    return row ? row.value : null;
+  if (supabase) {
+    const row = await execute(supabase.from('ledgerly_users').select('data').eq('id', id).maybeSingle(), 'user lookup');
+    return row ? row.data : null;
   }
   return db.users[id] || null;
 }
 
 async function createUser(user) {
-  if (mongoDb) {
-    await collection('users').insertOne({ _id: user.id, value: user });
-    await collection('docs').updateOne({ _id: user.id }, { $setOnInsert: { value: {} } }, { upsert: true });
+  if (supabase) {
+    await execute(supabase.from('ledgerly_users').insert({
+      id: user.id,
+      username: user.username.toLowerCase(),
+      email: user.email.toLowerCase(),
+      data: user
+    }), 'user creation');
     return;
   }
   db.users[user.id] = user;
@@ -130,8 +122,13 @@ async function createUser(user) {
 }
 
 async function updateUser(user) {
-  if (mongoDb) {
-    await collection('users').updateOne({ _id: user.id }, { $set: { value: user } });
+  if (supabase) {
+    await execute(supabase.from('ledgerly_users').upsert({
+      id: user.id,
+      username: user.username.toLowerCase(),
+      email: user.email.toLowerCase(),
+      data: user
+    }, { onConflict: 'id' }), 'user update');
     return;
   }
   db.users[user.id] = user;
@@ -139,16 +136,23 @@ async function updateUser(user) {
 }
 
 async function getSession(tokenHash) {
-  if (mongoDb) {
-    const row = await collection('sessions').findOne({ _id: tokenHash }, { projection: { value: 1 } });
-    return row ? row.value : null;
+  if (supabase) {
+    const row = await execute(
+      supabase.from('ledgerly_sessions').select('user_id,expires_at').eq('token_hash', tokenHash).maybeSingle(),
+      'session lookup'
+    );
+    return row ? { uid: row.user_id, exp: Number(row.expires_at) } : null;
   }
   return db.sessions[tokenHash] || null;
 }
 
 async function saveSession(tokenHash, session) {
-  if (mongoDb) {
-    await collection('sessions').replaceOne({ _id: tokenHash }, { _id: tokenHash, value: session }, { upsert: true });
+  if (supabase) {
+    await execute(supabase.from('ledgerly_sessions').upsert({
+      token_hash: tokenHash,
+      user_id: session.uid,
+      expires_at: session.exp
+    }, { onConflict: 'token_hash' }), 'session save');
     return;
   }
   db.sessions[tokenHash] = session;
@@ -156,8 +160,8 @@ async function saveSession(tokenHash, session) {
 }
 
 async function deleteSession(tokenHash) {
-  if (mongoDb) {
-    await collection('sessions').deleteOne({ _id: tokenHash });
+  if (supabase) {
+    await execute(supabase.from('ledgerly_sessions').delete().eq('token_hash', tokenHash), 'session deletion');
     return;
   }
   delete db.sessions[tokenHash];
@@ -165,8 +169,11 @@ async function deleteSession(tokenHash) {
 }
 
 async function revokeSessions(userId, keepTokenHash) {
-  if (mongoDb) {
-    await collection('sessions').deleteMany({ 'value.uid': userId, _id: { $ne: keepTokenHash } });
+  if (supabase) {
+    await execute(
+      supabase.from('ledgerly_sessions').delete().eq('user_id', userId).neq('token_hash', keepTokenHash),
+      'session revocation'
+    );
     return;
   }
   for (const key in db.sessions) {
@@ -176,8 +183,8 @@ async function revokeSessions(userId, keepTokenHash) {
 }
 
 async function purgeExpiredSessions(timestamp) {
-  if (mongoDb) {
-    await collection('sessions').deleteMany({ 'value.exp': { $lt: timestamp } });
+  if (supabase) {
+    await execute(supabase.from('ledgerly_sessions').delete().lt('expires_at', timestamp), 'expired session cleanup');
     return;
   }
   let changed = false;
@@ -191,14 +198,24 @@ async function purgeExpiredSessions(timestamp) {
 }
 
 async function getDocuments(userId) {
-  if (mongoDb) {
-    const row = await collection('docs').findOne({ _id: userId }, { projection: { value: 1 } });
-    return row && row.value && typeof row.value === 'object' && !Array.isArray(row.value) ? row.value : {};
+  if (supabase) {
+    const rows = await execute(
+      supabase.from('ledgerly_user_documents').select('document_id,data').eq('user_id', userId),
+      'document listing'
+    );
+    return Object.fromEntries(rows.map(row => [row.document_id, row.data]));
   }
   return db.docs[userId] || {};
 }
 
 async function getDocument(userId, documentId) {
+  if (supabase) {
+    const row = await execute(
+      supabase.from('ledgerly_user_documents').select('data').eq('user_id', userId).eq('document_id', documentId).maybeSingle(),
+      'document lookup'
+    );
+    return row ? { exists: true, data: row.data } : { exists: false };
+  }
   const docs = await getDocuments(userId);
   return Object.prototype.hasOwnProperty.call(docs, documentId)
     ? { exists: true, data: docs[documentId] }
@@ -206,12 +223,12 @@ async function getDocument(userId, documentId) {
 }
 
 async function setDocument(userId, documentId, value) {
-  if (mongoDb) {
-    await collection('docs').updateOne(
-      { _id: userId },
-      { $set: { [`value.${documentId}`]: value } },
-      { upsert: true }
-    );
+  if (supabase) {
+    await execute(supabase.from('ledgerly_user_documents').upsert({
+      user_id: userId,
+      document_id: documentId,
+      data: value
+    }, { onConflict: 'user_id,document_id' }), 'document save');
     return;
   }
   const docs = db.docs[userId] || (db.docs[userId] = {});
@@ -220,8 +237,11 @@ async function setDocument(userId, documentId, value) {
 }
 
 async function deleteDocument(userId, documentId) {
-  if (mongoDb) {
-    await collection('docs').updateOne({ _id: userId }, { $unset: { [`value.${documentId}`]: '' } });
+  if (supabase) {
+    await execute(
+      supabase.from('ledgerly_user_documents').delete().eq('user_id', userId).eq('document_id', documentId),
+      'document deletion'
+    );
     return;
   }
   if (db.docs[userId]) delete db.docs[userId][documentId];
@@ -230,12 +250,8 @@ async function deleteDocument(userId, documentId) {
 
 async function close() {
   await flush();
-  if (client) {
-    await client.close();
-    client = null;
-    mongoDb = null;
-    initPromise = null;
-  }
+  supabase = null;
+  initPromise = null;
 }
 
 module.exports = {

@@ -27,7 +27,8 @@ async function startServer(dataDir) {
       ...process.env,
       COOKIE_SECURE: '0',
       DATA_FILE: path.join(dataDir, 'db.json'),
-      MONGODB_URI: '',
+      SUPABASE_URL: '',
+      SUPABASE_SERVICE_ROLE_KEY: '',
       NODE_ENV: 'test',
       OUTBOX_DIR: path.join(dataDir, 'outbox'),
       PORT: String(port)

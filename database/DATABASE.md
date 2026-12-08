@@ -1,21 +1,23 @@
-# Data model, API, and MongoDB
+# Data model, API, and Supabase
 
 ## Storage
 
-The backend supports local JSON storage and MongoDB storage. Set `MONGODB_URI` and `MONGODB_DB` in `backend/.env` to enable MongoDB.
-When the selected database has no Ledgerly records and `database/data/db.json` exists, existing local data is imported at startup.
-MongoDB then becomes the source of truth. The adapter uses three collections, prefixed with `ledgerly_` by default:
+The backend uses Supabase in production and supports the local JSON adapter for development. Apply
+[`supabase-schema.sql`](./supabase-schema.sql) to the Supabase project, then configure `SUPABASE_URL` and
+`SUPABASE_SERVICE_ROLE_KEY` in the backend environment. The service-role key is secret and must never be exposed to the browser.
+Production and Vercel preview startup fails explicitly if either setting is missing or the schema cannot be reached.
 
-- `ledgerly_users`: user accounts and password hashes
-- `ledgerly_docs`: per-user transaction and settings documents
-- `ledgerly_sessions`: hashed session identifiers and expiry times
+The schema creates three tables:
 
-Each MongoDB record has a string `_id` and a `value` document. Set `MONGODB_COLLECTION_PREFIX` to change the prefix. MongoDB
-mode uses record-level operations and reuses a module-scoped client in warm serverless instances. The local JSON adapter remains
-for development only and is not suitable for concurrent or serverless deployments.
+- `ledgerly_users`: account fields and password hashes in a JSONB `data` column; normalized username and email columns are unique.
+- `ledgerly_user_documents`: each user's transaction/settings documents, keyed by user ID and document ID.
+- `ledgerly_sessions`: hashed session identifiers, user IDs, and expiry timestamps.
 
-The JSON database is stored at `database/data/db.json` by default. Set `DATA_FILE` to change its location. Legacy password-reset
-records are not loaded, and old MongoDB `ledgerly_resets` and `ledgerly_tokens` collections are cleared during startup.
+Row-level security is enabled on all three tables. The backend uses the service-role key, which bypasses RLS; keep it on the server
+and apply normal least-privilege controls to deployment access. User documents and sessions have foreign keys to the user table.
+
+Without either Supabase setting, non-production local development uses `database/data/db.json` by default. Set `DATA_FILE` to
+change its location. Do not use this JSON file adapter for production, concurrent access, or multi-instance deployments.
 
 ## API
 
@@ -37,5 +39,5 @@ Users can change their password from the signed-in Account page.
 
 ## Optional email notification
 
-`backend/services/mailer.js` sends password-change notifications through Resend when `RESEND_API_KEY` is configured. Without it, messages
-are written to `backend/outbox/` and the server console for local development.
+`backend/services/mailer.js` sends password-change notifications through Resend when `RESEND_API_KEY` is configured. Without it,
+messages are written to `backend/outbox/` and the server console for local development.

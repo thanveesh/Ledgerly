@@ -8,10 +8,10 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
-      - key: MONGODB_URI
+      - key: SUPABASE_URL
         sync: false
-      - key: MONGODB_DB
-        value: ledgerly
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
       - key: MAIL_FROM
         sync: false
       - key: RESEND_API_KEY

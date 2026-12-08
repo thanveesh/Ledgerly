@@ -161,7 +161,7 @@ async function handleApi(req, res, url) {
     if (await store.findUser(username) || await store.findUser(email)) return fail(res, 409, 'That username or email is already in use.');
     const id = rand(9), user = { id, name, username, email, created: now(), autolock: 5, fails: 0, lockUntil: 0, pw: await hashPw(input.password) };
     try { await store.createUser(user); }
-    catch (error) { if (error.code === 11000) return fail(res, 409, 'That username or email is already in use.'); throw error; }
+    catch (error) { if (error.code === 11000 || error.code === '23505') return fail(res, 409, 'That username or email is already in use.'); throw error; }
     await startSession(res, id);
     return send(res, 201, { user: publicUser(user) });
   }
@@ -221,7 +221,7 @@ async function handleApi(req, res, url) {
     }
     Object.assign(user, next);
     try { await store.updateUser(user); }
-    catch (error) { if (error.code === 11000) return fail(res, 409, 'That username or email is already in use.'); throw error; }
+    catch (error) { if (error.code === 11000 || error.code === '23505') return fail(res, 409, 'That username or email is already in use.'); throw error; }
     return send(res, 200, { user: publicUser(user) });
   }
   if (pathname === '/api/auth/password' && method === 'POST') {
