@@ -6,11 +6,12 @@
 
 With an intuitive dashboard, interactive financial visualizations, personalized insights, and secure account management, Ledgerly transforms everyday financial activity into meaningful information that helps users make better financial decisions.
 
-\<p align="center">
-&#x20; \<a href="[https://my-ledgerly-dashboard.vercel.app/](https://my-ledgerly-dashboard.vercel.app/)">
-&#x20;   \<strong>🚀 Explore the Live Application\</strong>
-&#x20; \</a>
-\</p>
+<p align="center">
+  <a href="https://my-ledgerly-dashboard.vercel.app/">
+    <strong>🚀 EXPLORE LEDGERLY LIVE</strong>
+  </a>
+</p>
+
 
 ---
 
@@ -390,4 +391,6 @@ Live Application: [Ledgerly – Personal Finance Tracker](https://my-ledgerly-da
 
 ---
 
-\<p align="center">   \<strong>💎 Ledgerly — Your Money. Your Insights. Your Control.\</strong>   \<br/>   \<em>Making personal finance management smarter, simpler, and more transparent.\</em> \</p>
+<p align="center">
+  <em>Your Money. Your Insights. Your Control.</em>
+</p>
