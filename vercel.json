@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "services": {
-    "Ledgerly": {
+    "ledgerly": {
       "root": "frontend",
       "headers": [
         {
