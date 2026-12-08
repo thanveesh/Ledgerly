@@ -37,5 +37,5 @@ Users can change their password from the signed-in Account page.
 
 ## Optional email notification
 
-`backend/mailer.js` sends password-change notifications through Resend when `RESEND_API_KEY` is configured. Without it, messages
+`backend/services/mailer.js` sends password-change notifications through Resend when `RESEND_API_KEY` is configured. Without it, messages
 are written to `backend/outbox/` and the server console for local development.

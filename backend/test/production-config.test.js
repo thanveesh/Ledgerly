@@ -13,7 +13,7 @@ test('production and preview deployments require MongoDB without printing creden
   ]) {
     const result = spawnSync(process.execPath, [
       '-e',
-      "require('./store').init().then(() => process.exit(1)).catch(e => { console.log(e.message); console.log(e.code); })"
+      "require('./database/store').init().then(() => process.exit(1)).catch(e => { console.log(e.message); console.log(e.code); })"
     ], {
       cwd: backend,
       encoding: 'utf8',

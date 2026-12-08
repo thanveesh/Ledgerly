@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
-const mailer = require('../mailer');
+const mailer = require('../services/mailer');
 
 test('production without Resend credentials does not write development email to disk', async t => {
   const outbox = fs.mkdtempSync(path.join(os.tmpdir(), 'ledgerly-mail-'));

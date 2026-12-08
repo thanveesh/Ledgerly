@@ -91,12 +91,18 @@ environment, serve over HTTPS, and use a least-privilege MongoDB user with restr
 
 ```
 frontend/                                 HTML, CSS, and browser JavaScript source
-backend/                                  Node API, MongoDB adapter, config, and tests
+backend/                                  Node API, environment config, persistence, services, and tests
+backend/config/                           Environment loading and runtime settings
+backend/database/                         MongoDB/JSON persistence adapter
+backend/routes/                           HTTP API route handling
+backend/services/                         Email delivery integration
+backend/utils/                            Shared HTTP response helpers
 database/                                 data model docs and ignored local JSON data
 database/DATABASE.md                      data model and API reference
 backend/test/                             authentication, persistence, and static-file tests
-api/, backend/api/, scripts/build-vercel.js, vercel.json legacy Vercel adapter, service entrypoint, and routing
-Dockerfile, render.yaml, start.sh/.bat    running and other deployment options
+backend/api/, backend/routes/, vercel.json Vercel entrypoint, API handlers, and service routing
+scripts/                                  startup helpers and legacy static build script
+README.md, Dockerfile, render.yaml        project guidance, container, and Render deployment configuration
 ```
 
 ## Security
