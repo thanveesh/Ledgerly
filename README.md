@@ -52,18 +52,16 @@ Open `frontend/index.html` in a browser to use browser-local storage. This mode 
 
 ### Vercel
 
-Ledgerly is a static HTML/CSS/JavaScript frontend with a Node.js API and MongoDB persistence. Vercel serves the static frontend
-from the generated `public/` directory and routes `/api/*` to a serverless function. MongoDB is required in production; the local
-JSON fallback is rejected when `NODE_ENV=production`.
+Ledgerly deploys as two Vercel services in one project: the static frontend (`Ledgerly`, rooted at `frontend/`) and the Node.js
+backend (`backend`, rooted at the repository root). `vercel.json` routes `/api/*` to the backend and all other paths to the
+frontend. The frontend calls the API through same-origin `/api/*` URLs, so no internal service binding is needed. MongoDB is
+required in production; the local JSON fallback is rejected when `NODE_ENV=production`.
 
-1. Import the repository into Vercel with the repository root as the project root and Node.js 20 or newer.
-2. Set the build command to `npm run build` and output directory to `public` in Vercel project settings.
-3. Configure the environment variables listed below for each deployment environment. Do not upload `.env` files.
-4. `vercel.json` is intentionally absent. Before deploying, restore its rewrites for `/api/:path*` and `/js/config.js`, plus the
-   security headers; otherwise the static page cannot reach its serverless API securely.
-5. Configure Atlas Network Access for the Vercel deployment's outbound connectivity. Prefer a static outbound IP or private
+1. Import the repository into Vercel with the repository root as the project root.
+2. Configure the environment variables listed below for each deployment environment. Do not upload `.env` files.
+3. Configure Atlas Network Access for the Vercel deployment's outbound connectivity. Prefer a static outbound IP or private
    networking option supported by your plan; do not allow access from every IP.
-6. Deploy. The same-origin frontend uses the Vercel deployment host for API requests. Production cookies are marked `Secure`.
+4. Deploy. Production cookies are marked `Secure`.
 
 Set these variables in Vercel **Production**, **Preview**, and **Development** as applicable:
 
@@ -97,7 +95,7 @@ backend/                                  Node API, MongoDB adapter, config, and
 database/                                 data model docs and ignored local JSON data
 database/DATABASE.md                      data model and API reference
 backend/test/                             authentication, persistence, and static-file tests
-api/, scripts/build-vercel.js             Vercel serverless API and static build
+api/, backend/api/, scripts/build-vercel.js, vercel.json legacy Vercel adapter, service entrypoint, and routing
 Dockerfile, render.yaml, start.sh/.bat    running and other deployment options
 ```
 
